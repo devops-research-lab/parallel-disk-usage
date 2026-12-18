@@ -1,209 +1,256 @@
 name: Benchmark
-
 on:
-  pull_request: {}
+  push: null
   workflow_dispatch: {}
-
 jobs:
-  benchmark:
-    name: Benchmark
-
-    runs-on: ubuntu-latest
-
+  self_benchmark:
+    name: Compare benchmark with itself
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v2
+    - uses: actions/checkout@v2
+    - name: Cache (rust)
+      uses: actions/cache@v4
+      timeout-minutes: 1
+      continue-on-error: true
+      if: matrix.os != 'macos-latest'
+      with:
+        path: '~/.cargo/registry
 
-      - name: Cache (rust)
-        uses: actions/cache@v2.1.5
-        timeout-minutes: 1
-        continue-on-error: true
-        if: matrix.os != 'macos-latest' # Cache causes errors on macOS
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ github.job }}-Linux-${{ hashFiles('rust-toolchain') }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ github.job }}-Linux-${{ hashFiles('rust-toolchain') }}-${{ hashFiles('**/Cargo.lock') }}
-            ${{ github.job }}-Linux-${{ hashFiles('rust-toolchain') }}-
+          ~/.cargo/git
 
-      - uses: actions-rs/toolchain@v1.0.7
-        with:
-          profile: minimal
-          components: clippy
-          override: 'true'
-          default: 'true'
+          target
 
-      - name: Build pdu
-        run: |
-          cargo build --release
-          echo "$(pwd)/target/release" >> "$GITHUB_PATH"
+          '
+        key: ${{ github.job }}-Linux-${{ hashFiles('rust-toolchain') }}-${{ hashFiles('**/Cargo.lock')
+          }}
+        restore-keys: '${{ github.job }}-Linux-${{ hashFiles(''rust-toolchain'') }}-${{ hashFiles(''**/Cargo.lock'')
+          }}
 
-      - name: Install hyperfine
-        env:
-          REPO: https://github.com/sharkdp/hyperfine
-          VERSION: '1.11.0'
-        run: |
-          mkdir -p HYPERFINE.tmp
-          archive_name="hyperfine-v${VERSION}-x86_64-unknown-linux-gnu"
-          curl -L "${REPO}/releases/download/v${VERSION}/${archive_name}.tar.gz" > tmp.hyperfine.tar.gz
-          tar xf tmp.hyperfine.tar.gz --directory=HYPERFINE.tmp
-          chmod +x "HYPERFINE.tmp/${archive_name}/hyperfine"
-          echo "$(pwd)/HYPERFINE.tmp/${archive_name}" >> "$GITHUB_PATH"
+          ${{ github.job }}-Linux-${{ hashFiles(''rust-toolchain'') }}-
 
-      - name: Inspect commands
-        run: |
-          which pdu
-          which hyperfine
-          hyperfine --version
+          '
+    - uses: actions-rs/toolchain@v1.0.7
+      with:
+        profile: minimal
+        components: clippy
+        override: 'true'
+        default: 'true'
+    - name: Build pdu
+      run: 'cargo build --release
 
-      - name: Prepare directory to be measured
-        run: |
-          mkdir -p tmp.sample
-          curl -L https://github.com/torvalds/linux/archive/refs/tags/v5.12.zip > tmp.sample.zip
-          unzip tmp.sample.zip -d tmp.sample
+        echo "$(pwd)/target/release" >> "$GITHUB_PATH"
 
-      - name: Install Node.js
-        uses: actions/setup-node@v2
-        with:
-          node-version: '16.1.0'
+        '
+    - name: Install hyperfine
+      env:
+        REPO: https://github.com/sharkdp/hyperfine
+        VERSION: 1.11.0
+      run: 'mkdir -p HYPERFINE.tmp
 
-      - name: Cache (pnpm)
-        uses: actions/cache@v2.1.5
-        timeout-minutes: 1
-        continue-on-error: true
-        with:
-          path: ~/.pnpm-store/v3
-          key: pnpm-${{ matrix.vars.id }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-${{ matrix.vars.id }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-            pnpm-${{ matrix.vars.id }}-
-            pnpm-
+        archive_name="hyperfine-v${VERSION}-x86_64-unknown-linux-gnu"
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2.0.1
-        with:
-          version: '6.3.0'
-          run_install: 'true'
+        curl -L "${REPO}/releases/download/v${VERSION}/${archive_name}.tar.gz" > tmp.hyperfine.tar.gz
 
-      - name: Compile TypeScript
-        run: |
-          cd ci/github-actions
-          pnpx tsc
+        tar xf tmp.hyperfine.tar.gz --directory=HYPERFINE.tmp
 
-      - name: Generate benchmark reports
-        run: node ci/github-actions/benchmark.js tmp.sample
+        chmod +x "HYPERFINE.tmp/${archive_name}/hyperfine"
 
-      - name: Post generated benchmark reports to pull request as a comment
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node ci/github-actions/report-benchmark-result-pr.js
+        echo "$(pwd)/HYPERFINE.tmp/${archive_name}" >> "$GITHUB_PATH"
 
-      - name: Upload benchmark reports
-        uses: actions/upload-artifact@v2.2.3
-        continue-on-error: true
-        with:
-          name: benchmark-reports
-          path: tmp.benchmark-report.*
+        '
+    - name: Inspect commands
+      run: 'which pdu
 
-      - name: Install dust
-        env:
-          REPO: https://github.com/bootandy/dust
-          VERSION: '0.5.4'
-        run: |
-          mkdir -p DUST.tmp
-          archive_name="dust-v${VERSION}-x86_64-unknown-linux-gnu"
-          curl -L "${REPO}/releases/download/v${VERSION}/${archive_name}.tar.gz" > tmp.dust.tar.gz
-          tar xf tmp.dust.tar.gz --directory=DUST.tmp
-          chmod +x "DUST.tmp/${archive_name}/dust"
-          echo "$(pwd)/DUST.tmp/${archive_name}" >> "$GITHUB_PATH"
+        which hyperfine
 
-      - name: Install dutree
-        env:
-          REPO: https://github.com/nachoparker/dutree
-          VERSION: '0.2.15'
-        run: |
-          mkdir -p DUTREE.tmp
-          curl -L "${REPO}/releases/download/v${VERSION}/dutree" > DUTREE.tmp/dutree
-          chmod +x DUTREE.tmp/dutree
-          echo "$(pwd)/DUTREE.tmp" >> "$GITHUB_PATH"
+        hyperfine --version
 
-      - name: Inspect command locations
-        run: |
-          which pdu
-          which dust
-          which dutree
-          which du
-          which hyperfine
+        '
+    - name: Prepare directory to be measured
+      run: 'mkdir -p tmp.sample
 
-      - name: Inspect versions of the other tools
-        run: |
-          dust --version
-          dutree --version
-          du --version
-          hyperfine --version
+        curl -L https://github.com/torvalds/linux/archive/refs/tags/v5.12.zip > tmp.sample.zip
 
-      - name: 'Benchmark: len'
-        run: |
-          commands=(
-            'pdu --quantity=len tmp.sample'
-            'dust --apparent-size tmp.sample'
-            'dutree tmp.sample'
-            'du --apparent-size tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+        unzip tmp.sample.zip -d tmp.sample
 
-      - name: 'Benchmark: blksize'
-        run: |
-          commands=(
-            'pdu --quantity=blksize tmp.sample'
-            'dust tmp.sample'
-            'dutree --usage tmp.sample'
-            'du tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+        '
+    - name: Install Node.js
+      uses: actions/setup-node@v2
+      with:
+        node-version: 16.1.0
+    - name: Cache (pnpm)
+      uses: actions/cache@v4
+      timeout-minutes: 1
+      continue-on-error: true
+      with:
+        path: ~/.pnpm-store/v3
+        key: pnpm-${{ matrix.vars.id }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+        restore-keys: 'pnpm-${{ matrix.vars.id }}-${{ hashFiles(''**/pnpm-lock.yaml'') }}
 
-      - name: 'Benchmark: top-down'
-        run: |
-          commands=(
-            'pdu --top-down tmp.sample'
-            'dust --apparent-size --reverse tmp.sample'
-            'dutree tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+          pnpm-${{ matrix.vars.id }}-
 
-      - name: 'Benchmark: summary'
-        run: |
-          commands=(
-            'pdu --max-depth=1 tmp.sample'
-            'dutree --summary tmp.sample'
-            'du --apparent-size --total tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+          pnpm-
 
-      - name: 'Benchmark: extreme details'
-        run: |
-          commands=(
-            'pdu --min-ratio=0 tmp.sample'
-            'dutree tmp.sample'
-            'du --apparent-size tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+          '
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v2.0.1
+      with:
+        version: 6.3.0
+        run_install: 'true'
+    - name: Compile TypeScript
+      run: 'cd ci/github-actions
 
-      - name: 'Benchmark: no sort'
-        run: |
-          commands=(
-            'pdu --no-sort tmp.sample'
-            'du --apparent-size tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+        pnpx tsc
 
-      - name: 'Benchmark: no sort, summary'
-        run: |
-          commands=(
-            'pdu --no-sort --max-depth=1 tmp.sample'
-            'du --apparent-size --total tmp.sample'
-          )
-          hyperfine --warmup=3 "${commands[@]}"
+        '
+    - name: Generate benchmark reports
+      run: node ci/github-actions/benchmark.js tmp.sample
+    - name: Post generated benchmark reports to pull request as a comment
+      if: github.event_name == 'pull_request'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: node ci/github-actions/report-benchmark-result-pr.js
+    - name: Upload benchmark reports
+      uses: actions/upload-artifact@v4
+      continue-on-error: true
+      with:
+        name: benchmark-reports
+        path: tmp.benchmark-report.*
+  competing_benchmark:
+    name: Compare benchmark with similar tools
+    runs-on: ubuntu-24.04
+    needs:
+    - self_benchmark
+    steps:
+    - uses: actions/checkout@v2
+    - name: Cache
+      uses: actions/cache@v4
+      timeout-minutes: 1
+      continue-on-error: true
+      if: matrix.os != 'macos-latest'
+      with:
+        path: '~/.cargo/registry
+
+          ~/.cargo/git
+
+          target
+
+          '
+        key: ${{ github.job }}-Linux-${{ hashFiles('rust-toolchain') }}-${{ hashFiles('**/Cargo.lock')
+          }}
+        restore-keys: '${{ github.job }}-Linux-${{ hashFiles(''rust-toolchain'') }}-${{ hashFiles(''**/Cargo.lock'')
+          }}
+
+          ${{ github.job }}-Linux-${{ hashFiles(''rust-toolchain'') }}-
+
+          '
+    - uses: actions-rs/toolchain@v1.0.7
+      with:
+        profile: minimal
+        components: clippy
+        override: 'true'
+        default: 'true'
+    - name: Build pdu
+      run: 'cargo build --release
+
+        echo "$(pwd)/target/release" >> "$GITHUB_PATH"
+
+        '
+    - name: Install dust
+      env:
+        REPO: https://github.com/bootandy/dust
+        VERSION: 0.5.4
+      run: 'mkdir -p DUST.tmp
+
+        archive_name="dust-v${VERSION}-x86_64-unknown-linux-gnu"
+
+        curl -L "${REPO}/releases/download/v${VERSION}/${archive_name}.tar.gz" > tmp.dust.tar.gz
+
+        tar xf tmp.dust.tar.gz --directory=DUST.tmp
+
+        chmod +x "DUST.tmp/${archive_name}/dust"
+
+        echo "$(pwd)/DUST.tmp/${archive_name}" >> "$GITHUB_PATH"
+
+        '
+    - name: Install dutree
+      env:
+        REPO: https://github.com/nachoparker/dutree
+        VERSION: 0.2.15
+      run: 'mkdir -p DUTREE.tmp
+
+        curl -L "${REPO}/releases/download/v${VERSION}/dutree" > DUTREE.tmp/dutree
+
+        chmod +x DUTREE.tmp/dutree
+
+        echo "$(pwd)/DUTREE.tmp" >> "$GITHUB_PATH"
+
+        '
+    - name: Install hyperfine
+      env:
+        REPO: https://github.com/sharkdp/hyperfine
+        VERSION: 1.11.0
+      run: 'mkdir -p HYPERFINE.tmp
+
+        archive_name="hyperfine-v${VERSION}-x86_64-unknown-linux-gnu"
+
+        curl -L "${REPO}/releases/download/v${VERSION}/${archive_name}.tar.gz" > tmp.hyperfine.tar.gz
+
+        tar xf tmp.hyperfine.tar.gz --directory=HYPERFINE.tmp
+
+        chmod +x "HYPERFINE.tmp/${archive_name}/hyperfine"
+
+        echo "$(pwd)/HYPERFINE.tmp/${archive_name}" >> "$GITHUB_PATH"
+
+        '
+    - name: Inspect command locations
+      run: 'which pdu
+
+        which dust
+
+        which dutree
+
+        which du
+
+        which hyperfine
+
+        '
+    - name: Inspect versions of the other tools
+      run: 'dust --version
+
+        dutree --version
+
+        du --version
+
+        hyperfine --version
+
+        '
+    - name: Prepare directory to be measured
+      run: 'mkdir -p tmp.sample
+
+        curl -L https://github.com/torvalds/linux/archive/refs/tags/v5.12.zip > tmp.sample.zip
+
+        unzip tmp.sample.zip -d tmp.sample
+
+        '
+    - name: 'Benchmark: len'
+      run: "commands=(\n  'pdu --quantity=len tmp.sample'\n  'dust --apparent-size tmp.sample'\n  'dutree\
+        \ tmp.sample'\n  'du --apparent-size tmp.sample'\n)\nhyperfine --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: blksize'
+      run: "commands=(\n  'pdu --quantity=blksize tmp.sample'\n  'dust tmp.sample'\n  'dutree --usage\
+        \ tmp.sample'\n  'du tmp.sample'\n)\nhyperfine --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: top-down'
+      run: "commands=(\n  'pdu --top-down tmp.sample'\n  'dust --apparent-size --reverse tmp.sample'\n\
+        \  'dutree tmp.sample'\n)\nhyperfine --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: summary'
+      run: "commands=(\n  'pdu --max-depth=1 tmp.sample'\n  'dutree --summary tmp.sample'\n  'du --apparent-size\
+        \ --total tmp.sample'\n)\nhyperfine --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: extreme details'
+      run: "commands=(\n  'pdu --min-ratio=0 tmp.sample'\n  'dutree tmp.sample'\n  'du --apparent-size\
+        \ tmp.sample'\n)\nhyperfine --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: no sort'
+      run: "commands=(\n  'pdu --no-sort tmp.sample'\n  'du --apparent-size tmp.sample'\n)\nhyperfine\
+        \ --warmup=3 \"${commands[@]}\"\n"
+    - name: 'Benchmark: no sort, summary'
+      run: "commands=(\n  'pdu --no-sort --max-depth=1 tmp.sample'\n  'du --apparent-size --total tmp.sample'\n\
+        )\nhyperfine --warmup=3 \"${commands[@]}\"\n"
